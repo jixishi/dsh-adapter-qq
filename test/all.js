@@ -38,3 +38,8 @@ import './typst.test.js';
 import './tool-render-image.test.js';
 import './inventory.test.js';
 import './tool-send-file.test.js';
+import './boards-features.test.js';
+import './security-guards.test.js';
+import './schedule-manage.test.js';
+import './wizard.test.js';
+import './outbox.test.js';

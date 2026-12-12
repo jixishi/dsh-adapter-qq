@@ -4,6 +4,40 @@ All notable changes to `dsh-adapter-qq` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - 2026-12-13
+
+### Changed
+
+- **适配 DSH 0.3.0-rc.1**：`engines.dsh` 改为 `^0.3.0-rc.1`，`engines.node` 改为 `>=24.22.3`。
+  - 客户端设置页从已移除的 `settings.plugins.tab` 插槽迁移到官方的 `settings.section` 插槽。
+  - `dsh.client.inject` 去掉已不存在的 `@deepseek-ai/dsh-client-ui-settings-plugins`，仅保留 `dsh-client-locale` 与 `dsh-client-ui-settings`。
+  - 客户端注入仍为 `slots` / `remote` / `remote.settings`（与官方 `dsh-client-ui-settings` 一致）。
+- **MCP 管理改为官方实现**：`lib/sync/inventory.js` 不再访问第三方 `@xxxyz/dsh-mcp-manager` 的 HTTP API，改用官方 `ctx.mcpManager`（列表/状态/探测/重启）与 `ctx.connectors`（Connectors 管理面的启停）。技能列表改读官方核心 `skills` 服务（DSH 无技能启停接口，只读）。移除 `mcpManagerToken` 配置项及其设置行。
+
+### Added
+
+- **新建会话工作区分页 + 路径树形**：工作区选择按路径树形展示，超过 6 个自动分页（`/new ws-page <n>`）。
+- **会话列表快捷跳页卡**：点击分页行的「📄 x/y 页」弹出可直选页码的跳页操作卡；`/sessions jump` 亦可。
+- **订阅菜单与自动推送 QQ 管理**：新增底部「订阅」子菜单（一键订阅/取消当前、订阅列表、自动推送管理）；新增 `/push` 管理菜单可逐个开关定时任务的自动推送，`/flush` 立即推送缓冲消息。
+- **任务管理菜单优化**：`/tasks`、`/jobs` 的图片卡后追加操作按键行（刷新、推送管理、后台任务、代理状态、当前会话）。
+- **新建会话四步向导**：`/new` 改为「工作区 → 预设 → 权限 → 模型」四步选择，创建时应用所选预设/权限/模型；`/new select-ws <id> [预设]` 可跳过预设步。
+- **工作区管理 `/ws`**：列表（路径树形）/ `new <路径> [标题]` 新建 / `rename <序号> <标题>` / `delete <序号> confirm` 删除（仅移除注册，保留目录与历史）。
+- **诊断自检 `/diag`**：一键检查凭证、网关连接、会话、MCP、订阅、渲染引擎等并给出建议；`/status` 增补网关重连与订阅待推摘要。
+- **后台任务可操作**：`/jobs show <id>` 查看任务尾部输出、`/jobs stop <id>` 停止任务。
+- **自动化任务增删改**：`/tasks manage|add|run|pause|resume|delete`，走官方 `schedule` 服务，投递到当前会话。
+- **订阅降噪**：新增 `subscriptionKeywords`（关键词过滤）与 `subscriptionQuietHours`（静默时段，支持跨夜）；静默期间缓存、结束后巡检补推。
+- **通知 outbox**：发送失败的后台通知写入 `$DSH_HOME/adapter-qq/outbox.json` 持久化待发队列，网关 `ready`/`resumed` 与周期巡检自动补发，不丢消息。
+- **插件图标与本地化元数据**：新增 `icon.svg` 与 `locale/en.json`、`locale/zh.json`（`meta.title`/`meta.description`），插件详情页与插件行显示专属图标与中文描述。
+- **真机回归脚本**：`scripts/qq-adb-regression.ps1` + `scripts/qq-adb-cases.json`，用 adb 模拟输入驱动手机 QQ 自动发送命令并截图（自动 dump 坐标、收键盘后截图），详见 `docs/adb-regression.md`。
+
+### Fixed
+
+- 修正新建会话时现有工作区只显示前 6 个且无分页的问题。
+- 修正真机上模型/权限按钮标签被截断成一模一样（如 `deepseek-`、`danger-fu`）无法区分：模型按钮加序号前缀，权限改用中文短名。
+- 修正退出登录/误触 `KEYCODE_BACK` 在键盘已收起时会退出会话：真机脚本改为点消息区空白收起键盘。
+- 修正 `/model` 模型列表错误：改用官方 `modelController.catalog()` 获取真实可路由模型（含网关前缀如 `auto/...`），移除写死的 deepseek 假模型与 `settings.yaml` 解析兜底。
+- 文档：功能图解移至根目录 `FEATURES.md`（真机实拍、Markdown 图片语法）；README 快速开始简化为扫码绑定；开发/评审文档保留在仓库 `docs/` 且不随 npm 包发布（`package.json` `files` 仅含 `docs/images`）。
+
 ## [0.2.5] - 2026-11-09
 
 ### Added
@@ -352,9 +386,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rounded stat cards for today/month/total, an optional budget progress bar,
   per-model/site share bars, zebra tables, cleaned site names (`site:` host
   only, `direct:` provider labels) and light/dark palettes. The README example
-  is `docs/images/usage-billing.png`.
-- Docs: refreshed `docs/images/workspace-sessions.png` with the quote-block
-  hierarchy and added `docs/images/agent-status.png` for `/status`.
+  is `docs/images/usage.png`.
+- Docs: refreshed `docs/images/sessions.png` with the quote-block
+  hierarchy and added `docs/images/status.png` for `/status`.
 - CI: `.github/workflows/publish.yml` publishes on `v*` tags (and manual
   dispatch) to npmjs (`dsh-adapter-qq`) and GitHub Packages
   (`@<owner>/dsh-adapter-qq`), with tag/version validation, duplicate-version

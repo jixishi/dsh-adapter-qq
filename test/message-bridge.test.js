@@ -407,7 +407,7 @@ describe('MessageBridge', () => {
     harness.bridge.stop();
   });
 
-  it('should handle /new select-ws <workspaceId> to create session directly', async () => {
+  it('should advance /new select-ws <workspaceId> into the preset wizard step', async () => {
     const harness = createTestHarness();
 
     harness.gateway.emit('c2c_message', {
@@ -420,8 +420,9 @@ describe('MessageBridge', () => {
 
     assert.equal(harness.sentMessages.length, 1);
     const last = harness.sentMessages[0];
-    assert.ok(last.msg.markdown.includes('会话创建成功'));
+    assert.ok(last.msg.markdown.includes('选择预设'));
     assert.ok(last.msg.markdown.includes('qq-bot'));
+    assert.ok(last.msg.keyboard, 'preset board keyboard');
     harness.bridge.stop();
   });
 

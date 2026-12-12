@@ -1,96 +1,16 @@
-import { afterEach, beforeEach, describe, it } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { AdminInventory } from '../lib/sync/inventory.js';
 
-const ORIGIN = 'http://127.0.0.1:51372';
-const API_URL = `${ORIGIN}/dsh-mcp-manager/api`;
-const ORIGINAL_FETCH = globalThis.fetch;
-const ORIGINAL_ENV = {
-  DSH_WEB_ORIGIN: process.env.DSH_WEB_ORIGIN,
-  DSH_MCP_MANAGER_TOKEN: process.env.DSH_MCP_MANAGER_TOKEN,
-};
-
-beforeEach(() => {
-  globalThis.fetch = ORIGINAL_FETCH;
-  delete process.env.DSH_WEB_ORIGIN;
-  delete process.env.DSH_MCP_MANAGER_TOKEN;
-});
-
-afterEach(() => {
-  globalThis.fetch = ORIGINAL_FETCH;
-  for (const [key, value] of Object.entries(ORIGINAL_ENV)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
-});
-
 /**
- * Build a fake Cordis context with only the requested services.
- * @param {{ webServer?: Object, webApp?: Object, skills?: Object, tools?: Object }} services
+ * Build a fake Cordis context with only the requested services. The inventory
+ * now talks exclusively to official DSH services (skills / mcpManager /
+ * connectors / tools), so no HTTP fetch is involved anywhere.
+ * @param {Record<string, any>} services
  */
-function makeCtx({ webServer, webApp, skills, tools } = {}) {
-  const registry = new Map();
-  if (webServer !== undefined) registry.set('webServer', webServer);
-  if (webApp !== undefined) registry.set('webApp', webApp);
-  if (skills !== undefined) registry.set('skills', skills);
-  if (tools !== undefined) registry.set('tools', tools);
+function makeCtx(services = {}) {
+  const registry = new Map(Object.entries(services));
   return { get: (id) => registry.get(id) };
-}
-
-function jsonResponse(body, status = 200) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: (name) => (String(name).toLowerCase() === 'content-type' ? 'application/json' : null) },
-    async json() {
-      return body;
-    },
-    async text() {
-      return JSON.stringify(body);
-    },
-  };
-}
-
-function textResponse(body, status) {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: () => 'text/plain' },
-    async json() {
-      throw new SyntaxError('not json');
-    },
-    async text() {
-      return body;
-    },
-  };
-}
-
-/**
- * Replace global fetch with a capturing stub. The handler gets the parsed
- * request payload plus the recorded calls array.
- */
-function stubFetch(handler) {
-  const calls = [];
-  globalThis.fetch = async (url, options = {}) => {
-    const call = {
-      url: String(url),
-      options,
-      headers: options.headers || {},
-      body: options.body ? JSON.parse(options.body) : undefined,
-    };
-    calls.push(call);
-    return handler(call, calls);
-  };
-  return calls;
-}
-
-function scriptedFetch(routes) {
-  return stubFetch((call) => {
-    const route = routes[call.body?.op];
-    if (typeof route === 'function') return route(call);
-    if (route === undefined) return jsonResponse({ ok: false, error: `unknown op: ${call.body?.op}` });
-    return jsonResponse(route);
-  });
 }
 
 const fakeSkills = (skills) => ({
@@ -105,155 +25,56 @@ const fakeTools = (schemas) => ({
   },
 });
 
-describe('AdminInventory API transport', () => {
-  it('posts JSON operations to the mcp-manager endpoint derived from webServer', async () => {
-    const calls = scriptedFetch({
-      'skill-list': {
-        ok: true,
-        skills: [
-          {
-            name: 'alpha',
-            description: 'A skill',
-            invocation: { modelInvocable: true, userInvocable: true },
-            source: 'bundled',
-            provider: 'core',
-          },
-        ],
-        complete: true,
-        agents: 1,
-      },
-    });
+function fakeMcpManager({ views, probe, restart, listThrows } = {}) {
+  return {
+    list() {
+      if (listThrows) throw new Error(listThrows);
+      return views ?? [];
+    },
+    async probe(name, options) {
+      if (probe) return probe(name, options);
+      return { ok: false, stage: 'connect', message: 'no probe', durationMs: 0, closeConfirmed: true };
+    },
+    async restart(name) {
+      if (restart) return restart(name);
+    },
+  };
+}
+
+function fakeConnectors({ servers, revision = 'rev-1', setServerEnabled } = {}) {
+  return {
+    async *watchServers() {
+      yield { available: true, revision, servers: servers ?? [] };
+    },
+    async setServerEnabled(id, enabled, rev) {
+      if (setServerEnabled) return setServerEnabled(id, enabled, rev);
+    },
+  };
+}
+
+describe('AdminInventory skills (official core skills)', () => {
+  it('lists skills from the core snapshot and derives userLevel', async () => {
     const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({ mcpManagerToken: '' }),
-    });
-
-    const result = await inventory.listSkills();
-
-    assert.equal(calls.length, 1);
-    assert.equal(calls[0].url, API_URL);
-    assert.equal(calls[0].options.method, 'POST');
-    assert.equal(calls[0].headers['content-type'], 'application/json');
-    assert.equal(calls[0].headers['x-dsh-plugin'], 'dsh-mcp-manager');
-    assert.equal(calls[0].headers['x-dsh-token'], undefined);
-    assert.deepEqual(calls[0].body, { op: 'skill-list', args: {} });
-    assert.equal(result.available, true);
-    assert.equal(result.source, 'mcp-manager');
-    assert.equal(result.skills.length, 1);
-    assert.equal(result.skills[0].name, 'alpha');
-    assert.equal(result.skills[0].disabled, false);
-    assert.equal(result.skills[0].userLevel, false);
-  });
-
-  it('sends x-dsh-token when a token is configured', async () => {
-    const calls = scriptedFetch({
-      'skill-list': { ok: true, skills: [] },
-    });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({ mcpManagerToken: 'secret-token' }),
-    });
-
-    await inventory.listSkills();
-
-    assert.equal(calls[0].headers['x-dsh-token'], 'secret-token');
-  });
-
-  it('reads the token from DSH_MCP_MANAGER_TOKEN when config is empty', async () => {
-    process.env.DSH_MCP_MANAGER_TOKEN = 'env-token';
-    const calls = scriptedFetch({
-      'skill-list': { ok: true, skills: [] },
-    });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
-
-    await inventory.listSkills();
-
-    assert.equal(calls[0].headers['x-dsh-token'], 'env-token');
-  });
-
-  it('derives userLevel from user-level skill sources', async () => {
-    scriptedFetch({
-      'skill-list': {
-        ok: true,
-        skills: [
-          { name: 'personal', description: '', invocation: {}, source: 'user-dsh', provider: 'core' },
+      ctx: makeCtx({
+        skills: fakeSkills([
+          { name: 'personal', description: 'mine', invocation: { modelInvocable: true, userInvocable: false }, source: 'user-dsh', provider: 'core' },
           { name: 'bundled', description: '', invocation: {}, source: 'bundled', provider: 'core' },
-        ],
-      },
-    });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
+        ]),
+      }),
       getConfig: () => ({}),
     });
 
     const result = await inventory.listSkills();
-
+    assert.equal(result.available, true);
+    assert.equal(result.source, 'core');
+    assert.equal(result.skills.length, 2);
     assert.equal(result.skills.find((row) => row.name === 'personal').userLevel, true);
+    assert.equal(result.skills.find((row) => row.name === 'personal').invocation.userInvocable, false);
     assert.equal(result.skills.find((row) => row.name === 'bundled').userLevel, false);
-  });
-
-  it('falls back to webApp.getAdvertisedUrl and strips a trailing slash', async () => {
-    const calls = scriptedFetch({
-      'skill-list': { ok: true, skills: [] },
-    });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webApp: { getAdvertisedUrl: () => `${ORIGIN}/` } }),
-      getConfig: () => ({}),
-    });
-
-    await inventory.listSkills();
-
-    assert.equal(calls[0].url, API_URL);
-  });
-
-  it('falls back to DSH_WEB_ORIGIN when no web service is available', async () => {
-    process.env.DSH_WEB_ORIGIN = ORIGIN;
-    const calls = scriptedFetch({
-      'skill-list': { ok: true, skills: [] },
-    });
-    const inventory = new AdminInventory({ ctx: makeCtx(), getConfig: () => ({}) });
-
-    await inventory.listSkills();
-
-    assert.equal(calls[0].url, API_URL);
-  });
-});
-
-describe('AdminInventory skills', () => {
-  it('degrades to the core skills snapshot when the API is missing and caches the failure', async () => {
-    const calls = stubFetch(() => textResponse('not found', 404));
-    const skills = fakeSkills([
-      {
-        name: 'core-skill',
-        description: 'from core',
-        invocation: { modelInvocable: true, userInvocable: false },
-        source: 'bundled',
-        provider: 'core',
-      },
-    ]);
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills }),
-      getConfig: () => ({}),
-    });
-
-    const first = await inventory.listSkills({ cwd: '/work' });
-    assert.equal(first.available, true);
-    assert.equal(first.source, 'core');
-    assert.equal(first.skills.length, 1);
-    assert.equal(first.skills[0].disabled, false);
-    assert.equal(first.skills[0].invocation.userInvocable, false);
-    assert.match(first.note, /只读/);
-
-    const second = await inventory.listSkills();
-    assert.equal(second.source, 'core');
-    assert.equal(calls.length, 1, 'unavailability should be cached for 15s');
+    assert.match(result.note, /只读/);
   });
 
   it('passes the cwd to the core skills snapshot', async () => {
-    stubFetch(() => textResponse('nope', 503));
     const seen = [];
     const skills = {
       async snapshot(options) {
@@ -261,157 +82,31 @@ describe('AdminInventory skills', () => {
         return { skills: [] };
       },
     };
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills }),
-      getConfig: () => ({}),
-    });
+    const inventory = new AdminInventory({ ctx: makeCtx({ skills }), getConfig: () => ({}) });
 
     await inventory.listSkills({ cwd: '/tmp/project' });
 
     assert.deepEqual(seen[0], { cwd: '/tmp/project' });
   });
 
-  it('reports available:false when the API and the core skills service are both missing', async () => {
-    const calls = stubFetch(() => textResponse('not found', 404));
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+  it('reports available:false when the core skills service is missing', async () => {
+    const inventory = new AdminInventory({ ctx: makeCtx(), getConfig: () => ({}) });
 
     const result = await inventory.listSkills();
 
     assert.equal(result.available, false);
     assert.equal(result.source, 'core');
     assert.deepEqual(result.skills, []);
-    assert.match(result.note, /只读/);
-    assert.equal(calls.length, 1);
+    assert.match(result.note, /不可用/);
   });
 
-  it('does not call fetch at all when no origin can be resolved', async () => {
-    const calls = stubFetch(() => jsonResponse({ ok: true, skills: [] }));
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ skills: fakeSkills([]) }),
-      getConfig: () => ({}),
-    });
-
-    const result = await inventory.listSkills();
-
-    assert.equal(calls.length, 0);
-    assert.equal(result.source, 'core');
-    assert.equal(result.available, true);
-  });
-
-  it('treats a non-JSON response as unavailable and falls back', async () => {
-    stubFetch(() => textResponse('<html>gateway error</html>', 200));
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills: fakeSkills([]) }),
-      getConfig: () => ({}),
-    });
-
-    const result = await inventory.listSkills();
-
-    assert.equal(result.source, 'core');
-    assert.match(result.note, /只读/);
-  });
-
-  it('times out after the 2.5s deadline and caches the failure', async () => {
-    let calls = 0;
-    globalThis.fetch = (url, options = {}) => {
-      calls += 1;
-      return new Promise((resolve, reject) => {
-        const signal = options.signal;
-        const fail = () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
-        if (!signal) return;
-        if (signal.aborted) return fail();
-        signal.addEventListener('abort', fail, { once: true });
-      });
-    };
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills: fakeSkills([]) }),
-      getConfig: () => ({}),
-    });
-
-    const started = Date.now();
-    const first = await inventory.listSkills();
-    const elapsed = Date.now() - started;
-    assert.equal(first.source, 'core');
-    assert.ok(elapsed >= 2300, `expected the first call to wait for the timeout, got ${elapsed}ms`);
-
-    const secondStarted = Date.now();
-    const second = await inventory.listSkills();
-    assert.equal(second.source, 'core');
-    assert.ok(Date.now() - secondStarted < 200, 'cached unavailability should answer immediately');
-    assert.equal(calls, 1);
-  });
-
-  it('invalidate() clears the negative cache so the next call retries', async () => {
-    let healthy = false;
-    const calls = stubFetch(() =>
-      healthy
-        ? jsonResponse({ ok: true, skills: [{ name: 'alpha', description: '', invocation: {}, source: 'bundled', provider: 'core' }] })
-        : textResponse('not found', 404),
-    );
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills: fakeSkills([]) }),
-      getConfig: () => ({}),
-    });
-
-    const first = await inventory.listSkills();
-    assert.equal(first.source, 'core');
-
-    healthy = true;
-    inventory.invalidate();
-
-    const second = await inventory.listSkills();
-    assert.equal(second.source, 'mcp-manager');
-    assert.equal(second.skills[0].name, 'alpha');
-    assert.equal(calls.length, 2);
-  });
-
-  it('toggleSkill posts the toggle operation and reports success', async () => {
-    const calls = scriptedFetch({
-      'skill-toggle': { ok: true },
-    });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+  it('toggleSkill reports that DSH has no skill enable/disable API', async () => {
+    const inventory = new AdminInventory({ ctx: makeCtx({ skills: fakeSkills([]) }), getConfig: () => ({}) });
 
     const result = await inventory.toggleSkill('alpha', false);
 
-    assert.deepEqual(result, { ok: true });
-    assert.deepEqual(calls[0].body, { op: 'skill-toggle', args: { name: 'alpha', enabled: false } });
-  });
-
-  it('toggleSkill surfaces API errors', async () => {
-    scriptedFetch({ 'skill-toggle': { ok: false, error: 'skill not found: alpha' } });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
-
-    const result = await inventory.toggleSkill('alpha', false);
-
-    assert.deepEqual(result, { ok: false, error: 'skill not found: alpha' });
-  });
-
-  it('toggleSkill reports 未安装 when the management API is unavailable', async () => {
-    stubFetch(() => textResponse('not found', 404));
-    const skills = fakeSkills([
-      { name: 'alpha', description: '', invocation: {}, source: 'bundled', provider: 'core' },
-    ]);
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, skills }),
-      getConfig: () => ({}),
-    });
-
-    const installed = await inventory.toggleSkill('alpha', false);
-    assert.equal(installed.ok, false);
-    assert.match(installed.error, /未安装/);
-
-    const missing = await inventory.toggleSkill('does-not-exist', true);
-    assert.equal(missing.ok, false);
-    assert.match(missing.error, /未安装/);
+    assert.equal(result.ok, false);
+    assert.match(result.error, /未提供/);
   });
 
   it('toggleSkill validates its arguments', async () => {
@@ -422,77 +117,57 @@ describe('AdminInventory skills', () => {
   });
 });
 
-describe('AdminInventory MCP', () => {
-  const listBody = {
-    ok: true,
-    rows: [
-      {
-        id: 'mcp-github',
-        serverName: 'github',
-        transport: 'stdio',
-        level: 'profile',
-        disabled: false,
-        readOnly: false,
-        live: { enabled: true, phase: 'active', entryId: 'x:github' },
-        toolCount: 3,
-      },
-      {
-        id: 'mcp-home',
-        serverName: 'home-server',
-        transport: 'streamable-http',
-        level: 'home',
-        disabled: true,
-        readOnly: true,
-        readOnlyReason: 'home',
-        live: null,
-        toolCount: 0,
-      },
-    ],
-    paths: {},
-    errors: [],
-  };
-
-  it('maps mcp-manager rows into the unified server shape', async () => {
-    scriptedFetch({ 'mcpm-list': listBody });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
+describe('AdminInventory MCP (official mcpManager)', () => {
+  it('maps mcpManager views into the unified server shape', async () => {
+    const mcpManager = fakeMcpManager({
+      views: [
+        { name: 'github', configured: true, status: { state: 'connected', toolCount: 3, connectedAt: 1 } },
+        { name: 'docs', configured: true, status: { state: 'disabled' } },
+        { name: 'srv', configured: false, status: { state: 'connected', toolCount: 1 } },
+        { name: 'bad', configured: true, status: { state: 'failed', reason: 'load', lastError: 'boom' } },
+      ],
     });
+    const inventory = new AdminInventory({ ctx: makeCtx({ mcpManager }), getConfig: () => ({}) });
 
     const result = await inventory.listMcpServers();
 
     assert.equal(result.available, true);
     assert.equal(result.source, 'mcp-manager');
-    assert.equal(result.servers.length, 2);
+    assert.equal(result.servers.length, 4);
 
-    const [github, home] = result.servers;
-    assert.equal(github.id, 'mcp-github');
-    assert.equal(github.serverName, 'github');
-    assert.equal(github.transport, 'stdio');
-    assert.equal(github.level, 'profile');
-    assert.equal(github.disabled, false);
-    assert.equal(github.readOnly, false);
+    const github = result.servers.find((row) => row.serverName === 'github');
     assert.equal(github.enabled, true);
-    assert.equal(github.phase, 'active');
+    assert.equal(github.readOnly, false);
+    assert.equal(github.phase, 'connected');
     assert.equal(github.toolCount, 3);
 
-    assert.equal(home.enabled, false);
-    assert.equal(home.readOnly, true);
-    assert.equal(home.phase, undefined);
-    assert.equal(home.readOnlyReason, 'home');
+    const docs = result.servers.find((row) => row.serverName === 'docs');
+    assert.equal(docs.enabled, false);
+    assert.equal(docs.readOnly, false);
+    assert.equal(docs.readOnlyReason, '已在组合中关闭');
+
+    const srv = result.servers.find((row) => row.serverName === 'srv');
+    assert.equal(srv.enabled, true);
+    assert.equal(srv.readOnly, true);
+    assert.equal(srv.level, 'registered');
+
+    const bad = result.servers.find((row) => row.serverName === 'bad');
+    assert.equal(bad.enabled, false);
+    assert.equal(bad.readOnlyReason, '启动失败');
+    assert.equal(bad.note, 'boom');
   });
 
-  it('aggregates tool schemas per MCP server when the API is unavailable', async () => {
-    stubFetch(() => textResponse('not found', 404));
-    const tools = fakeTools([
-      { name: 'mcp__github__list_repos', description: 'List repos' },
-      { name: 'mcp__github__get_issue', description: 'Get issue' },
-      { name: 'mcp__files__read', description: 'Read file' },
-      { name: 'qq_send_file', description: 'not an mcp tool' },
-      { name: 'mcp__bad name__x', description: 'invalid server name' },
-    ]);
+  it('falls back to aggregating tool schemas per MCP server when the manager is missing', async () => {
     const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN }, tools }),
+      ctx: makeCtx({
+        tools: fakeTools([
+          { name: 'mcp__github__list_repos', description: 'List repos' },
+          { name: 'mcp__github__get_issue', description: 'Get issue' },
+          { name: 'mcp__files__read', description: 'Read file' },
+          { name: 'qq_send_file', description: 'not an mcp tool' },
+          { name: 'mcp__bad name__x', description: 'invalid server name' },
+        ]),
+      }),
       getConfig: () => ({}),
     });
 
@@ -509,12 +184,8 @@ describe('AdminInventory MCP', () => {
     assert.match(result.note, /只读/);
   });
 
-  it('reports available:false when neither the API nor the tools registry is usable', async () => {
-    stubFetch(() => textResponse('not found', 404));
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+  it('reports available:false when neither the manager nor the tools registry is usable', async () => {
+    const inventory = new AdminInventory({ ctx: makeCtx(), getConfig: () => ({}) });
 
     const result = await inventory.listMcpServers();
 
@@ -523,99 +194,114 @@ describe('AdminInventory MCP', () => {
     assert.deepEqual(result.servers, []);
   });
 
-  it('lists MCP tools through the API and falls back to the tool registry', async () => {
-    scriptedFetch({
-      'mcpm-tools': {
-        ok: true,
-        tools: [{ name: 'list_repos', description: 'List repos', parameters: [] }],
-      },
-    });
-    const apiInventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
+  it('lists MCP tools through the official probe and falls back to the tool registry', async () => {
+    const viaProbe = new AdminInventory({
+      ctx: makeCtx({
+        mcpManager: fakeMcpManager({ probe: async () => ({ ok: true, toolNames: ['list_repos'], truncated: false, durationMs: 1, closeConfirmed: true }) }),
+      }),
       getConfig: () => ({}),
     });
+    assert.deepEqual(await viaProbe.mcpTools('github'), [{ name: 'list_repos', description: '' }]);
 
-    const viaApi = await apiInventory.mcpTools('github');
-    assert.deepEqual(viaApi, [{ name: 'list_repos', description: 'List repos' }]);
-
-    stubFetch(() => textResponse('not found', 404));
-    const fallbackInventory = new AdminInventory({
+    const fallback = new AdminInventory({
       ctx: makeCtx({
-        webServer: { getOrigin: () => ORIGIN },
+        mcpManager: fakeMcpManager({ probe: async () => ({ ok: false, stage: 'connect', message: 'x', durationMs: 0, closeConfirmed: true }) }),
         tools: fakeTools([{ name: 'mcp__github__list_repos', description: 'List repos' }]),
       }),
       getConfig: () => ({}),
     });
-
-    const viaTools = await fallbackInventory.mcpTools('github');
-    assert.deepEqual(viaTools, [{ name: 'list_repos', description: 'List repos' }]);
-    assert.deepEqual(await fallbackInventory.mcpTools(''), []);
+    assert.deepEqual(await fallback.mcpTools('github'), [{ name: 'list_repos', description: 'List repos' }]);
+    assert.deepEqual(await fallback.mcpTools(''), []);
   });
 
-  it('setMcpEnabled posts the operation and forwards warnings', async () => {
-    const calls = scriptedFetch({
-      'mcpm-set-enabled': { ok: true, warning: 'restart required' },
+  it('setMcpEnabled switches the server through the official Connectors surface', async () => {
+    const calls = [];
+    const connectors = fakeConnectors({
+      revision: 'rev-9',
+      servers: [{ id: 'mcp-server-docs', name: 'docs', state: 'on' }],
+      setServerEnabled: (id, enabled, rev) => {
+        calls.push({ id, enabled, rev });
+      },
     });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+    const inventory = new AdminInventory({ ctx: makeCtx({ connectors }), getConfig: () => ({}) });
 
-    const result = await inventory.setMcpEnabled('mcp-github', false);
+    const result = await inventory.setMcpEnabled('docs', false);
 
-    assert.deepEqual(result, { ok: true, warning: 'restart required' });
-    assert.deepEqual(calls[0].body, { op: 'mcpm-set-enabled', args: { id: 'mcp-github', enabled: false } });
+    assert.deepEqual(result, { ok: true });
+    assert.deepEqual(calls, [{ id: 'mcp-server-docs', enabled: false, rev: 'rev-9' }]);
   });
 
-  it('setMcpEnabled reports API refusals instead of throwing', async () => {
-    scriptedFetch({ 'mcpm-set-enabled': { ok: false, error: 'this server is not managed in the current profile' } });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
+  it('setMcpEnabled matches by row id too', async () => {
+    const calls = [];
+    const connectors = fakeConnectors({
+      servers: [{ id: 'mcp-server-docs', name: 'docs', state: 'on' }],
+      setServerEnabled: (id, enabled, rev) => calls.push({ id, enabled, rev }),
     });
+    const inventory = new AdminInventory({ ctx: makeCtx({ connectors }), getConfig: () => ({}) });
 
-    const result = await inventory.setMcpEnabled('mcp-home', true);
+    const result = await inventory.setMcpEnabled('mcp-server-docs', true);
 
-    assert.equal(result.ok, false);
-    assert.match(result.error, /not managed/);
+    assert.equal(result.ok, true);
+    assert.equal(calls[0].id, 'mcp-server-docs');
   });
 
-  it('setMcpEnabled reports a read-only error when the plugin is missing', async () => {
-    stubFetch(() => textResponse('not found', 404));
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+  it('setMcpEnabled reports official-interface absence instead of throwing', async () => {
+    const inventory = new AdminInventory({ ctx: makeCtx({}), getConfig: () => ({}) });
 
     const result = await inventory.setMcpEnabled('mcp-github', true);
 
     assert.equal(result.ok, false);
-    assert.match(result.error, /只读/);
+    assert.match(result.error, /官方 MCP 启停接口/);
   });
 
-  it('restartMcp posts the restart operation', async () => {
-    const calls = scriptedFetch({ 'mcpm-restart': { ok: true } });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
-    });
+  it('setMcpEnabled reports a server missing from the Connectors rows', async () => {
+    const connectors = fakeConnectors({ servers: [{ id: 'other', name: 'other', state: 'on' }] });
+    const inventory = new AdminInventory({ ctx: makeCtx({ connectors }), getConfig: () => ({}) });
 
-    const result = await inventory.restartMcp('mcp-github');
+    const result = await inventory.setMcpEnabled('docs', true);
+
+    assert.equal(result.ok, false);
+    assert.match(result.error, /连接器/);
+  });
+
+  it('setMcpEnabled surfaces a Connectors conflict error without throwing', async () => {
+    const connectors = fakeConnectors({
+      servers: [{ id: 'mcp-server-docs', name: 'docs', state: 'on' }],
+      setServerEnabled: async () => {
+        throw new Error('connectors/conflict');
+      },
+    });
+    const inventory = new AdminInventory({ ctx: makeCtx({ connectors }), getConfig: () => ({}) });
+
+    const result = await inventory.setMcpEnabled('docs', true);
+
+    assert.equal(result.ok, false);
+    assert.match(result.error, /connectors\/conflict/);
+  });
+
+  it('restartMcp calls the official manager restart', async () => {
+    const seen = [];
+    const mcpManager = fakeMcpManager({ restart: async (name) => seen.push(name) });
+    const inventory = new AdminInventory({ ctx: makeCtx({ mcpManager }), getConfig: () => ({}) });
+
+    const result = await inventory.restartMcp('github');
 
     assert.deepEqual(result, { ok: true });
-    assert.deepEqual(calls[0].body, { op: 'mcpm-restart', args: { id: 'mcp-github' } });
+    assert.deepEqual(seen, ['github']);
   });
 
   it('restartMcp reports errors without throwing', async () => {
-    scriptedFetch({ 'mcpm-restart': { ok: false, error: 'plugin manager rejected the restart' } });
-    const inventory = new AdminInventory({
-      ctx: makeCtx({ webServer: { getOrigin: () => ORIGIN } }),
-      getConfig: () => ({}),
+    const mcpManager = fakeMcpManager({
+      restart: async () => {
+        throw new Error('cleanup incomplete');
+      },
     });
+    const inventory = new AdminInventory({ ctx: makeCtx({ mcpManager }), getConfig: () => ({}) });
 
-    const result = await inventory.restartMcp('mcp-github');
+    const result = await inventory.restartMcp('github');
 
-    assert.deepEqual(result, { ok: false, error: 'plugin manager rejected the restart' });
+    assert.equal(result.ok, false);
+    assert.match(result.error, /cleanup incomplete/);
   });
 
   it('validates MCP mutation arguments', async () => {

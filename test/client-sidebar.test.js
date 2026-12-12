@@ -126,8 +126,8 @@ describe('client sidebar registration contract', () => {
     const { instance, ctx, registrations } = loadClient();
     instance.apply(ctx);
 
-    const settings = registrations.filter((row) => row.options.name === 'settings.plugins.tab');
-    assert.equal(settings.length, 1, 'settings tab must survive the sidebar additions');
+    const settings = registrations.filter((row) => row.options.name === 'settings.section');
+    assert.equal(settings.length, 1, 'settings section must survive the sidebar additions');
 
     // The right-pane slots were tried and dropped in favour of the left sidebar;
     // a leftover registration would put the pane in a place the user cannot find.

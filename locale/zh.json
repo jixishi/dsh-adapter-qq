@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ 机器人适配器",
+    "description": "在 QQ 里与 DeepSeek Harness 对话：会话实时双向同步、双向审批、图片/文件收发、技能与 MCP 管理、定时任务结果推送。只需在 设置 → 插件 → QQ 机器人 填一次 AppID/AppSecret，然后在 QQ 私聊机器人即可使用。"
+  }
+}

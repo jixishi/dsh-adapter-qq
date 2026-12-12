@@ -52,7 +52,7 @@ describe('every card command renders through a Typst template', () => {
   const titles = {
     '/usage': 'DSH 用量与费用',
     '/stats': 'DSH 会话统计',
-    '/tasks': '任务管理 · 定时/自动化任务',
+    '/tasks': '自动化任务 · 定时/自动化计划',
     '/status': 'DSH 代理与后台任务',
     '/jobs': 'DSH 后台任务',
   };
@@ -92,7 +92,7 @@ describe('task card template', () => {
     assert.match(body, /#grid\(/, 'stat card row');
     assert.match(body, /#table\(/, 'task table');
     assert.ok(body.includes('每日备份'), 'task title rendered');
-    assert.ok(body.includes('任务总数'), 'summary card rendered');
+    assert.ok(body.includes('自动化任务'), 'summary card rendered');
     // Two theme palettes must exist so dark mode follows the setting.
     const dark = buildScheduleTypst(tasks, { theme: 'dark' });
     assert.notEqual(dark, body);
@@ -100,7 +100,7 @@ describe('task card template', () => {
 
   it('handles an empty task list', () => {
     const body = buildScheduleTypst([], { theme: 'light' });
-    assert.ok(body.includes('当前没有定时/自动化任务'), 'empty state');
+    assert.ok(body.includes('当前没有自动化任务'), 'empty state');
     // An empty table would render as a header-only box; the placeholder row keeps
     // the layout sane.
     assert.match(body, /#table\(/);

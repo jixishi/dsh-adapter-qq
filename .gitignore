@@ -11,3 +11,7 @@ Thumbs.db
 
 # 渲染产物（插件目录回退时的输出位置）
 .renders/
+
+# 真机回归截图产物（scripts/qq-adb-regression.ps1 输出）
+adb-regression/
+.tmp/

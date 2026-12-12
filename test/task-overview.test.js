@@ -77,7 +77,7 @@ describe('task overview formatting', () => {
       { id: 't1', title: '每日巡检', kind: 'daily', time: '09:00:00', status: 'active', sessionId: 'sess-1', scheduledAt: '2026-10-30T01:00:00.000Z' },
       { id: 't2', title: '一次性提醒', kind: 'at', status: 'inactive', sessionId: 'sess-1', scheduledAt: '2026-10-29T01:00:00.000Z' },
     ]);
-    assert.ok(markdown.includes('共 2 个任务（启用 1，已结束 1）'));
+    assert.ok(markdown.includes('共 2 个自动化任务（启用 1，已结束 1）'));
     assert.ok(markdown.includes('每日巡检'));
     assert.ok(markdown.includes('每日 09:00:00'));
     assert.ok(markdown.includes('已结束'));

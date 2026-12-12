@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "QQ bot adapter",
+    "description": "Chat with DeepSeek Harness from QQ: real-time session sync, two-way approvals, rich media, skills/MCP management, and scheduled-task push notifications. Configure AppID/AppSecret once in Settings → Plugins → QQ bot, then message the bot on QQ."
+  }
+}

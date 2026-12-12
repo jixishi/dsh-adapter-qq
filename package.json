@@ -1,6 +1,6 @@
 {
   "name": "dsh-adapter-qq",
-  "version": "0.2.5",
+  "version": "0.3.0",
   "description": "DeepSeek Harness QQ Bot Adapter - C2C chat, session sync, rich media, skills/MCP management, text-to-image tools",
   "type": "module",
   "main": "lib/index.js",
@@ -9,15 +9,20 @@
       "default": "./lib/index.js"
     },
     "./client": "./lib/client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "locale",
+    "icon.svg",
     "cordis.patch.yml",
     "README.md",
+    "FEATURES.md",
     "LICENSE",
     "CHANGELOG.md",
-    "docs"
+    "docs/images"
   ],
   "scripts": {
     "test": "node test/all.js"
@@ -61,14 +66,13 @@
       "platform": "web",
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-client-ui-settings-plugins"
+        "@deepseek-ai/dsh-client-ui-settings"
       ]
     }
   },
   "engines": {
-    "node": ">=20",
-    "dsh": ">=0.2.1-rc.3 <0.3.0"
+    "node": ">=24.22.3",
+    "dsh": "^0.3.0-rc.1"
   },
   "license": "MIT"
 }

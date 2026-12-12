@@ -15,7 +15,7 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
  * or the machine's proxy configuration, and nothing is ever downloaded.
  */
 
-function call(handler, { method = 'GET' } = {}) {
+function call(handler, { method = 'GET', headers = { 'x-dsh-plugin': 'dsh-adapter-qq' } } = {}) {
   return new Promise((resolve) => {
     const res = {
       statusCode: 0,
@@ -30,7 +30,7 @@ function call(handler, { method = 'GET' } = {}) {
         resolve({ status: this.statusCode, headers: this.headers, json: JSON.parse(this.body) });
       },
     };
-    handler({ method }, res);
+    handler({ method, headers }, res);
   });
 }
 

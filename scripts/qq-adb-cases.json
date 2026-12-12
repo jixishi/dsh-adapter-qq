@@ -1,0 +1,9 @@
+{
+  "_note": "steps 支持三种：{send:'文本命令'} / {tap:[x,y]}（相对屏幕比例 0-1） / {wait:秒}。文本命令优先；卡片内联按钮是自绘控件、不在无障碍树里，只能按相对坐标 tap（布局随回复内容变化，坐标需按实际截图校准）。",
+  "cases": [
+    { "name": "diag", "steps": [{ "send": "/diag" }] },
+    { "name": "ws", "steps": [{ "send": "/ws" }] },
+    { "name": "tasks", "steps": [{ "send": "/tasks manage" }] },
+    { "name": "new-step1", "steps": [{ "send": "/new" }] }
+  ]
+}
