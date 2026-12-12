@@ -4,6 +4,16 @@ All notable changes to `dsh-adapter-qq` are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.3.1] - 2026-12-13
+
+### Fixed
+
+- 交互回执增加 350ms 有界等待，避免重命令处理或网络抖动导致手机端按钮转圈（#9）。
+- 移除 `resolveSessionTitle()` 中对异步 `sessionQuery.readTitle()` 的调用，避免触发全库扫描与 V8 OOM；`listSessionSummaries` / `getActiveSessionId` 增加 single-flight 与短 TTL 缓存，活跃会话走 O(1) 内存查询（PR #10）。
+- 被动回复窗口由 4 分钟延长到 50 分钟；Markdown 发送失败时优先保留 `msg_id` 回退纯文本，`sendTyping` 不再退化为主动消息，`msg_seq` 重新分配。
+- `onDshToolCall` 的 `sendTyping` 增加 45s 节流与 5 分钟窗口。
+- WebSocket `CONNECTING` 阶段关闭不再触发未捕获 error：清理监听并 `terminate()`，增加 `connecting` / `connectGeneration` 防护重连竞态。
+
 ## [0.3.0] - 2026-12-13
 
 ### Changed
