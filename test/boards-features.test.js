@@ -117,10 +117,10 @@ describe('buildWorkspaceTreeLines', () => {
 
   it('matches the DSH sidebar shape: parent folder node with nested workspace children', () => {
     const lines = buildWorkspaceTreeLines([
-      { title: 'dsh-adapter-qq', path: 'F:\\dsh-plugin\\dsh-adapter-qq', index: 1 },
-      { title: 'dsh-virtual-control', path: 'F:\\dsh-plugin\\dsh-virtual-control', index: 2 },
-      { title: 'dsh-logcat', path: 'F:\\dsh-plugin\\dsh-logcat', index: 3 },
-      { title: 'Minesweeper Arbiter', path: 'F:\\Minesweeper Arbiter', index: 4 },
+      { title: 'dsh-adapter-qq', path: 'W:\\work\\dsh-plugin\\dsh-adapter-qq', index: 1 },
+      { title: 'dsh-virtual-control', path: 'W:\\work\\dsh-plugin\\dsh-virtual-control', index: 2 },
+      { title: 'dsh-logcat', path: 'W:\\work\\dsh-plugin\\dsh-logcat', index: 3 },
+      { title: 'Minesweeper Arbiter', path: 'W:\\work\\Minesweeper Arbiter', index: 4 },
     ]);
     const text = lines.join('\n');
     // The parent folder is one node, the three workspaces hang beneath it.

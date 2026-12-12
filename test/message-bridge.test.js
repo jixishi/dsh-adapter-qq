@@ -11,8 +11,8 @@ import { SubscriptionStore } from '../lib/sync/subscriptions.js';
  * Fixture workspace for the mocked session.
  *
  * It must be a real absolute path: the attachment case exercises the bridge's
- * actual save path (join(sessionCwd, 'uploads')), and a Windows-style literal
- * such as F:/dsh-plugin/qq-bot is *relative* on POSIX. That made every Linux
+ * actual save path (join(sessionCwd, 'uploads')), and a Windows drive-letter
+ * literal is *relative* on POSIX. That made every Linux
  * test run create a literal "F:" directory inside the repository root, hidden
  * from git status because it landed under the ignored uploads/.
  * A tmpdir()-based path is absolute on every platform, and is removed after

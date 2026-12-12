@@ -189,16 +189,16 @@ describe('SessionManager', () => {
     const mockCtx = {
       workspaceRegistry: {
         list: () => [
-          { id: 'ws1', title: 'qq-bot', path: 'F:/dsh-plugin/qq-bot', sessionIds: ['s1'] },
-          { id: 'ws2', title: '免费:~', path: 'C:/Users/lydxh/.dsh/remote-workspaces/rem', sessionIds: ['s2'] },
+          { id: 'ws1', title: 'qq-bot', path: 'W:/work/qq-bot', sessionIds: ['s1'] },
+          { id: 'ws2', title: '免费:~', path: 'W:/remote/.dsh/remote-workspaces/rem', sessionIds: ['s2'] },
         ],
       },
       sessionController: {
         list: async () => ({
           items: [
-            { sessionId: 's1', title: '开发需求单', cwd: 'F:/dsh-plugin/qq-bot', agentPreset: 'standard', running: true, updatedAt: 2000 },
-            { sessionId: 's2', title: '远程运维', cwd: 'C:/Users/lydxh/.dsh/remote-workspaces/rem', agentPreset: 'standard', running: false, updatedAt: 1000 },
-            { sessionId: 's3', title: '未归档会话', cwd: 'C:/temp', agentPreset: 'minimal', running: false, updatedAt: 500 },
+            { sessionId: 's1', title: '开发需求单', cwd: 'W:/work/qq-bot', agentPreset: 'standard', running: true, updatedAt: 2000 },
+            { sessionId: 's2', title: '远程运维', cwd: 'W:/remote/.dsh/remote-workspaces/rem', agentPreset: 'standard', running: false, updatedAt: 1000 },
+            { sessionId: 's3', title: '未归档会话', cwd: 'W:/tmp', agentPreset: 'minimal', running: false, updatedAt: 500 },
           ],
         }),
       },
@@ -545,14 +545,14 @@ describe('SessionManager', () => {
     function createPagedCtx() {
       const workspaces = [
         { id: 'ws1', title: 'ws-one', path: 'W:/proj/one', sessionIds: ['s1', 's2', 's3'] },
-        { id: 'ws2', title: '远程:~', path: 'C:/Users/x/.dsh/remote-workspaces/r', sessionIds: ['s4', 's5'] },
+        { id: 'ws2', title: '远程:~', path: 'W:/remote/.dsh/remote-workspaces/r', sessionIds: ['s4', 's5'] },
       ];
       const items = [
         { sessionId: 's1', title: '会话一', cwd: 'W:/proj/one', agentPreset: 'standard', running: true, updatedAt: 1000 },
         { sessionId: 's2', title: '会话二', cwd: 'W:/proj/one', agentPreset: 'standard', running: false, updatedAt: 900 },
         { sessionId: 's3', title: '会话三', cwd: 'W:/proj/one', agentPreset: 'ptc', running: false, updatedAt: 800 },
-        { sessionId: 's4', title: '会话四', cwd: 'C:/Users/x/.dsh/remote-workspaces/r', agentPreset: 'standard', running: false, updatedAt: 700 },
-        { sessionId: 's5', title: '会话五', cwd: 'C:/Users/x/.dsh/remote-workspaces/r', agentPreset: 'standard', running: false, updatedAt: 600 },
+        { sessionId: 's4', title: '会话四', cwd: 'W:/remote/.dsh/remote-workspaces/r', agentPreset: 'standard', running: false, updatedAt: 700 },
+        { sessionId: 's5', title: '会话五', cwd: 'W:/remote/.dsh/remote-workspaces/r', agentPreset: 'standard', running: false, updatedAt: 600 },
         { sessionId: 's6', title: '松散会话', cwd: 'C:/tmp', agentPreset: 'minimal', running: false, updatedAt: 500 },
         { sessionId: 's7', title: '再一个', cwd: 'C:/tmp2', agentPreset: 'minimal', running: false, updatedAt: 400 },
       ];

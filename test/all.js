@@ -43,3 +43,4 @@ import './security-guards.test.js';
 import './schedule-manage.test.js';
 import './wizard.test.js';
 import './outbox.test.js';
+import './review-regressions.test.js';
