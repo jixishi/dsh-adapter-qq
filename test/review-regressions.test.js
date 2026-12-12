@@ -231,3 +231,57 @@ describe('review regression: passive msg_id fallback', () => {
     }
   });
 });
+
+describe('review regression: streamed prefix is not duplicated', () => {
+  it('waits for the in-flight flush before sending the remainder', async () => {
+    const sent = [];
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    const bridge = makeBridge({
+      apiClient: {
+        sendC2CMessage: async (_openid, message) => {
+          sent.push(message.content ?? message.markdown);
+          if (sent.length === 1) await gate;
+          return {};
+        },
+        sendTyping: async () => {},
+      },
+      getConfig: () => ({ userOpenid: 'u1', markdown: true, autoSendAttachments: false }),
+    });
+    bridge.streamState.set('s', { sent: 0, timer: null, sending: false });
+    bridge.assistantBuffers.set('s', 'abc');
+
+    const flush = bridge.flushStreamChunk('u1', 's');
+    await new Promise((resolve) => setImmediate(resolve));
+    const finalMessage = bridge.onDshAssistantMessage('u1', 's', {
+      data: { message: { content: [{ type: 'text', text: 'abcdef' }] } },
+    });
+
+    release();
+    await Promise.all([flush, finalMessage]);
+    assert.deepEqual(sent, ['abc', 'def'], 'only the unsent remainder goes out');
+  });
+});
+
+describe('review regression: markdown setting is honoured', () => {
+  it('sends plain content when markdown is disabled', async () => {
+    const sent = [];
+    const bridge = makeBridge({
+      apiClient: {
+        sendC2CMessage: async (_openid, message) => sent.push(message),
+        sendTyping: async () => {},
+      },
+      getConfig: () => ({ userOpenid: 'u1', markdown: false, autoSendAttachments: false }),
+    });
+
+    await bridge.onDshAssistantMessage('u1', 's', {
+      data: { message: { content: [{ type: 'text', text: 'plain reply' }] } },
+    });
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].content, 'plain reply');
+    assert.equal(sent[0].markdown, undefined);
+  });
+});

@@ -158,7 +158,7 @@
 node test/all.js    # 或 pnpm test
 ```
 
-本机实测 **650 用例 / 650 通过 / 0 跳过 / 0 失败**。
+本机实测 **652 用例 / 652 通过 / 0 跳过 / 0 失败**。
 
 - **真机回归脚本**：仓库内 `scripts/qq-adb-regression.ps1`，用法见仓库 `docs/adb-regression.md`。
 - 开发/评审文档保留在仓库 `docs/`（不随 npm 包发布）；版本变更见 [CHANGELOG.md](./CHANGELOG.md)。
