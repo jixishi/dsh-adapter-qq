@@ -8,7 +8,7 @@
 
 在 **QQ 里直接使用 DeepSeek Harness（DSH）**：把手机/桌面 QQ 变成 DSH Agent 的聊天窗口，享受完整的编码与执行能力（读写文件、执行命令、跑代码、子代理、多步规划、工作流），并与 DSH Web UI 实时双向同步。
 
-> 当前版本 **0.3.0**，适配 DSH **0.3.0-rc.1**（`engines.dsh: ^0.3.0-rc.1`，Node ≥ 24.22.3）。完整变更见 [CHANGELOG.md](./CHANGELOG.md)。
+> 当前版本 **0.3.1**，适配 DSH **0.3.0-rc.1**（`engines.dsh: ^0.3.0-rc.1`，Node ≥ 24.22.3）。完整变更见 [CHANGELOG.md](./CHANGELOG.md)。
 
 ---
 
@@ -158,7 +158,7 @@
 node test/all.js    # 或 pnpm test
 ```
 
-本机实测 **627 用例 / 626 通过 / 1 跳过 / 0 失败**。
+本机实测 **639 用例 / 639 通过 / 0 跳过 / 0 失败**。
 
 - **真机回归脚本**：仓库内 `scripts/qq-adb-regression.ps1`，用法见仓库 `docs/adb-regression.md`。
 - 开发/评审文档保留在仓库 `docs/`（不随 npm 包发布）；版本变更见 [CHANGELOG.md](./CHANGELOG.md)。
